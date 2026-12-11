@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Helix Bench</title>
+<meta name="claude:search" content="Helix Bench is a free bioinformatics workbench that runs real Python and Biopython inside the browser. Paste a DNA, RNA or protein sequence to get GC content, translations, reverse complements, protein properties, open reading frames, pairwise alignments and a virtual restriction digest with a gel. It looks like a dark plum lab bench with colour-coded bases, a drawn double helix and an orange-banded gel. Similar to an online sequence analysis toolkit or a mini EMBOSS.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#120b1f);--ink:light-dark(#1b1530,#eee9f7);--mut:light-dark(#5d5670,#a99fbd);--line:light-dark(#e6e1ee,#2c2342);--card:light-dark(#f6f3fa,#1b1230);--plum:#24123f;--or:#ff7a3d;--tl:#5fd0c0;--A:#2fa86b;--C:#3d7be0;--G:#e8a020;--T:#e5484d}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Sora,Inter,sans-serif;line-height:1.08;margin:0 0 .4em}
+.w{max-width:1240px;margin:0 auto;padding:0 20px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:72px}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}:focus-visible{outline:3px solid var(--or);outline-offset:2px}
+.mono{font-family:"JetBrains Mono",ui-monospace,monospace}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+nav{background:var(--plum);color:#fff;position:sticky;top:0;z-index:5;border-bottom:1px solid #ffffff1a}
+nav .w{display:flex;align-items:center;gap:18px;min-height:58px;flex-wrap:wrap}
+nav b{font:700 19px Sora,sans-serif;display:flex;align-items:center;gap:8px}
+nav b i{width:22px;height:22px;border-radius:50%;background:conic-gradient(var(--A) 0 25%,var(--C) 0 50%,var(--G) 0 75%,var(--T) 0)}
+nav .links{display:flex;gap:4px;margin-left:auto;overflow-x:auto}
+nav a{color:#d9cff0;text-decoration:none;padding:8px 10px;border-radius:8px;white-space:nowrap;font-size:15px}
+nav a:hover,nav a.on{background:#ffffff1a;color:#fff}
+.hero{background:var(--plum);color:#fff;padding:36px 0 44px}
+.hero .w{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:28px;align-items:center}
+.hero h1{font-size:clamp(34px,5.4vw,54px);font-weight:700}
+.hero p{color:#d9cff0;font-size:17px;max-width:56ch}
+.hero .cred{font-size:15px;border-left:3px solid var(--tl);padding-left:12px;margin-top:-2px}
+.hero .cred a{color:#fff}
+.pill{display:inline-flex;align-items:center;gap:10px;background:#ffffff14;border:1px solid #ffffff26;border-radius:99px;padding:8px 14px;font-size:14px;margin-top:8px}
+.pill i{width:10px;height:10px;border-radius:50%;background:var(--or);animation:pulse 1s infinite alternate}
+.pill.ok i{background:var(--tl);animation:none}
+@keyframes pulse{to{opacity:.3}}
+.bar{height:4px;border-radius:4px;background:#ffffff1f;margin-top:10px;max-width:340px;overflow:hidden}
+.bar span{display:block;height:100%;width:5%;background:var(--or);transition:width .4s}
+#helix{width:100%;height:300px;display:block}
+.cta{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.btn{border:0;border-radius:10px;padding:11px 18px;min-height:44px;font-weight:600;background:var(--or);color:#1b0e00;text-decoration:none;display:inline-flex;align-items:center}
+.btn.g{background:transparent;color:inherit;border:1px solid currentColor}
+@media(max-width:820px){.hero .w{grid-template-columns:1fr}#helix{height:200px}}
+</style>
+<nav><div class="w"><b><i></i>Helix Bench</b><div class="links" id="nav">
+<a href="#analyze">Analyze</a><a href="#orfs">ORF finder</a><a href="#align">Align</a><a href="#digest">Digest</a><a href="#how">How it works</a></div></div></nav>
+<header class="hero"><div class="w">
+<div>
+<h1>Biopython, running right in your browser.</h1>
+<p>Paste DNA, RNA or protein and get real answers: GC content, translations, protein chemistry, open reading frames, alignments and a virtual restriction digest. Real Python runs on your own machine through WebAssembly, and your sequence never gets uploaded.</p>
+<p class="cred">Powered by <a href="https://biopython.org">Biopython</a>, the peer-reviewed, open-source toolkit researchers have used since 1999. It's backed by the Open Bioinformatics Foundation and cited in thousands of scientific papers.</p>
+<div class="pill" id="pill"><i></i><span id="stat">Starting Python…</span></div>
+<div class="bar"><span id="prog"></span></div>
+<div class="cta"><a class="btn" href="#bench">Open the bench</a><a class="btn g" href="#how">How it works</a></div>
+</div>
+<svg id="helix" role="img" aria-label="DNA double helix with colour-coded base pairs"></svg>
+</div></header>
+
+<style>
+#bench{padding:34px 0 10px}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:24px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px}
+label.l{font-weight:600;font-size:14px;display:block;margin:0 0 6px}
+textarea{width:100%;min-height:220px;border:1px solid var(--line);border-radius:10px;background:var(--bg);padding:12px;font:14px/1.5 "JetBrains Mono",monospace;resize:vertical}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
+.sm{border:1px solid var(--line);background:var(--bg);border-radius:9px;padding:8px 12px;min-height:44px;font-size:15px}
+.sm:hover{border-color:var(--or)}
+.note{font-size:13px;color:var(--mut);margin:8px 0 0}
+.tabs{display:flex;gap:6px;overflow-x:auto;margin-bottom:14px}
+.tabs button{border:1px solid var(--line);background:var(--bg);border-radius:99px;padding:9px 16px;min-height:44px;white-space:nowrap;font-weight:600;font-size:15px}
+.tabs button.on{background:var(--plum);color:#fff;border-color:var(--plum)}
+.opt{display:none}.opt.on{display:block}
+.opt select,.opt input[type=number]{border:1px solid var(--line);border-radius:9px;background:var(--bg);padding:8px 10px;min-height:44px;font-size:16px}
+#out{min-height:320px}
+.wait{color:var(--mut);padding:40px 0;text-align:center}
+</style>
+<section id="bench"><div class="w grid">
+<div class="panel">
+<label class="l" for="seq">Sequence (FASTA or plain)</label>
+<textarea id="seq" spellcheck="false" wrap="off">&gt;sample_construct synthetic demo plasmid insert
+GGGTTAAGTAAGTGTGATGCATACGCCTTTACTTGCTGTGGAATTCTCCACCCCATCGGA
+CTGGCATTTTTATTACACTCAGAAACAGAACTCGGGTAATTGGATCCTTGACAGGTCACG
+CAGAGGCGCGCCCTCCTATGCCATTTAGCCGCGGCAATACATCGGAGACGCCTGCCAATT
+TCGAAATCAAGACCCGTCGGACAATTACCGATCGTAATTCGGCAACTTTTATGGGAGGAG
+CCTTTAATGCAGCCCGCAATATGAAGGATTGCAGACAGCGGAGCGAGACTGCACATGATT
+CGGGTAGTACGGCCGCAGGAATACCTACGGATGTCACAGCAAATGCTATCCTTGGTGAGC
+GTTATCCACTCGCCTTGCTCCCTCATATTTCAAGTGTATATATTACCGCACATGACCTTT
+GTCCCGTGCTACAGGCGACAACTGAACGGAGGTACCCCAGCTTGCTTCGGAAGGGGACAT
+ACGATGCATCATGTTAAGAAGTGCGTGGACACTCGCTATGAAAAGCTTTCTCTGATTTAC
+CCACTCTGCCAAACTCCAGCGCGGTCAGTTCCATCACCCTAAGTAACCGAATAATGCGCT
+CGAGTTCGCTCTATTGACTACGACGCGCTCATTCCCTTGTCGGAGAATTCGAGTTATGGA
+ACAAGGACGCTGTCTGAGAC</textarea>
+<p class="note">Sample: a made-up 680 bp DNA insert with a few restriction sites and one designed gene.</p>
+<div class="opt" id="o-align">
+<label class="l" for="seqb" style="margin-top:14px">Second sequence to align against</label>
+<textarea id="seqb" spellcheck="false" wrap="off" style="min-height:120px">&gt;variant
+CTGACATTTTTATTACTCTCAGAAACAGAACTCCGGTAATTGGATCCTTGACAGGTCACG
+TAGAGGCGCGCCCTCCTATGCCATTTAGCCGCGGTAATACGGAGACGCCTGCCAATTTCG
+AAATCAAGACCCGTCGCACAATTACCGAGCGTAATTCCGCAACTTTTATGGGAGGAGCCT
+TTAATGCAGCCCGCAATATGAAGGATTGCAGACAGCGGAGCGAGACTGCCCTTGATT</textarea>
+<div class="row"><label for="mode">Mode</label><select id="mode"><option value="local">Local (best matching region)</option><option value="global">Global (whole sequences)</option></select></div>
+</div>
+<div class="opt" id="o-orfs"><div class="row"><label for="minaa">Minimum length</label><input type="number" id="minaa" value="30" min="5" max="2000" style="width:110px"> amino acids</div></div>
+<div class="row">
+<button class="btn" id="run" disabled>Run</button>
+<button class="sm" id="sample">Load sample</button>
+<button class="sm" id="clear">Clear</button>
+<label class="sm" for="file" style="display:inline-flex;align-items:center">Open FASTA file</label><input type="file" id="file" accept=".fa,.fasta,.fna,.faa,.txt,.seq" hidden>
+</div>
+<p class="note">Tip: Ctrl + Enter runs the current tool.</p>
+</div>
+<div class="panel">
+<div class="tabs" id="tabs"><button data-t="analyze" class="on">Analyze</button><button data-t="orfs">ORF finder</button><button data-t="align">Align</button><button data-t="digest">Digest</button></div>
+<div id="out"><p class="wait">Loading Python and Biopython. The first visit takes a few seconds while about 15 MB download; after that it's cached.</p></div>
+</div>
+</div></section>
+
+<style>
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-bottom:16px}
+.tile{background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:12px}
+.tile small{display:block;color:var(--mut);font-size:13px}
+.tile b{font:600 26px/1.15 Sora,sans-serif}
+.tile em{display:block;font-style:normal;font-size:13px;color:var(--mut)}
+h3{font-size:17px;margin:18px 0 8px}
+.stack{display:flex;height:30px;border-radius:8px;overflow:hidden}
+.stack span{display:flex;align-items:center;justify-content:center;color:#fff;font:600 13px Inter;white-space:nowrap;overflow:hidden}
+.cols{display:flex;align-items:flex-end;gap:2px;height:120px;border-bottom:1px solid var(--line);position:relative}
+.cols span{flex:1;background:var(--tl);border-radius:2px 2px 0 0;min-height:2px}
+.cols .mid{position:absolute;left:0;right:0;border-top:1px dashed var(--mut);opacity:.6}
+.seqbox{background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font:13px/1.6 "JetBrains Mono",monospace;max-height:170px;overflow:auto;word-break:break-all}
+.sh{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.cp{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:4px 10px;min-height:36px;font-size:13px}
+.bA{color:var(--A)}.bC{color:var(--C)}.bG{color:var(--G)}.bT,.bU{color:var(--T)}
+.hb{display:grid;grid-template-columns:2.2em minmax(0,1fr) 3.4em;gap:8px;align-items:center;font-size:14px;margin:3px 0}
+.hb div{height:14px;border-radius:4px;background:var(--line)}.hb div span{display:block;height:100%;border-radius:4px;background:var(--or)}
+.hb2{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));column-gap:22px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line)}
+th{font-weight:600;color:var(--mut);font-size:13px}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr.on{background:color-mix(in srgb,var(--or) 14%,transparent)}
+.map{position:relative;height:96px;margin:6px 0 4px}
+.map .axis{position:absolute;left:0;right:0;top:47px;height:2px;background:var(--mut)}
+.map span{position:absolute;height:14px;border-radius:4px;cursor:pointer}
+.map .tick{position:absolute;top:30px;width:2px;height:36px;background:var(--or)}
+.map .tick b{position:absolute;top:-18px;left:50%;transform:translateX(-50%);font:600 11px Inter;white-space:nowrap}
+.scale{display:flex;justify-content:space-between;font-size:12px;color:var(--mut)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips label{border:1px solid var(--line);border-radius:99px;padding:6px 12px;font-size:14px;cursor:pointer;display:flex;gap:6px;align-items:center;min-height:36px}
+.chips label.cut{border-color:var(--or)}
+.chips label.no{opacity:.55}
+.gel{background:#160b26;border-radius:12px;padding:14px 10px 10px;display:flex;gap:10px;overflow-x:auto;position:relative}
+.lane{flex:0 0 66px;position:relative;height:280px}
+.lane small{position:absolute;top:-2px;left:0;right:0;text-align:center;color:#d9cff0;font-size:11px}
+.lane .well{position:absolute;top:16px;left:8px;right:8px;height:6px;background:#000;border-radius:2px}
+.lane span{position:absolute;left:6px;right:6px;height:5px;border-radius:3px;background:#ff9a5c;box-shadow:0 0 8px #ff7a3daa}
+.lane.lad span{background:#cdbff0;box-shadow:none;opacity:.8}
+.lane.lad i{position:absolute;right:-6px;transform:translate(100%,-40%);font:11px Inter;color:#a99fbd;font-style:normal}
+.aln{font:13px/1.45 "JetBrains Mono",monospace;background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:12px;white-space:pre;overflow-x:auto;max-height:420px}
+.aln .m{color:var(--A)}.aln .x{color:var(--T)}.aln .gp{color:var(--mut)}
+.err{background:color-mix(in srgb,var(--T) 15%,transparent);border-radius:10px;padding:12px}
+</style>
+
+<style>
+#how{background:var(--plum);color:#fff;padding:52px 0;margin-top:34px}
+#how h2{font-size:clamp(28px,4vw,40px)}
+#how p{color:#d9cff0;max-width:68ch}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:14px;margin:22px 0}
+.steps div{border-top:3px solid var(--or);padding-top:12px}
+.steps b{font:600 18px Sora,sans-serif;display:block;margin-bottom:4px}
+.steps p{font-size:15px;margin:0}
+#how pre{background:#160b26;border:1px solid #ffffff1f;border-radius:12px;padding:16px;font:13.5px/1.6 "JetBrains Mono",monospace;color:#eee9f7}
+#how .sh{margin-top:24px}
+#how .cp{background:transparent;color:#fff;border-color:#ffffff40}
+footer{padding:26px 0;font-size:14px;color:var(--mut)}
+footer a{color:inherit}
+</style>
+<section id="how"><div class="w">
+<h2>How it works</h2>
+<p><b>Why trust Biopython?</b> Jeff Chang and Andrew Dalke started it in 1999, and more than 100 computational biologists have contributed since. Its application note in the Oxford journal <i>Bioinformatics</i> (<a href="https://doi.org/10.1093/bioinformatics/btp163" style="color:#fff">Cock et al., 2009</a>) has been cited thousands of times, and the Open Bioinformatics Foundation hosts the project. It is still actively maintained.</p>
+<p>Normally Biopython runs on a server or a laptop. Here it runs inside the browser tab, thanks to Pyodide, which is the real CPython interpreter compiled to WebAssembly.</p>
+<div class="steps">
+<div><b>1. Python boots</b><p>Pyodide 314.0.8 loads Python 3.14 from the jsDelivr CDN into this page.</p></div>
+<div><b>2. Biopython installs</b><p>Pyodide fetches its prebuilt Biopython 1.87 and NumPy packages. Your browser caches them for next time.</p></div>
+<div><b>3. Your data stays put</b><p>Every calculation runs locally, so you can use unpublished sequences with no worries.</p></div>
+<div><b>4. Free to host</b><p>It's one static HTML file, so GitHub Pages can serve it for free with no backend.</p></div>
+</div>
+<div class="sh"><h3 style="margin:0">The heart of it: Biopython calls this page makes</h3><button class="cp" id="cpcode">Copy</button></div>
+<pre id="code">from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction
+from Bio.SeqUtils.ProtParam import ProteinAnalysis
+from Bio import Align
+from Bio.Restriction import RestrictionBatch
+
+dna = Seq("ATGGCCATTGTAATGGGCCGCTGA")
+gc_fraction(dna)               # 0.5417 -&gt; GC content
+dna.reverse_complement()       # TCAGCGGCCCATTACAATGGCCAT
+dna.translate()                # MAIVMGR*
+
+ProteinAnalysis("MAIVMGR").isoelectric_point()
+
+aligner = Align.PairwiseAligner(mode="local")
+best = aligner.align("GATTACA", "GCATGCT")[0]
+
+RestrictionBatch(["EcoRI", "BamHI"]).search(dna, linear=True)</pre>
+</div></section>
+<footer><div class="w">Helix Bench · Built with <a href="https://biopython.org">Biopython</a> and <a href="https://pyodide.org">Pyodide</a>. Results are for learning and exploring, so check them before using them in real lab work.</div></footer>
+
+<script type="text/x-python" id="py">
+import json
+from Bio.Seq import Seq
+from Bio.SeqUtils import gc_fraction, molecular_weight
+from Bio.SeqUtils.ProtParam import ProteinAnalysis
+from Bio import Align
+from Bio.Align import substitution_matrices
+from Bio.Restriction import RestrictionBatch
+
+AA = "ACDEFGHIKLMNPQRSTVWY"
+ENZ = ["EcoRI", "BamHI", "HindIII", "NotI", "XhoI", "PstI", "SmaI", "KpnI",
+       "SacI", "NcoI", "NdeI", "XbaI", "SalI", "EcoRV", "BglII", "SpeI"]
+
+
+def parse(text):
+    name, parts, seen = "sequence", [], False
+    for line in text.strip().splitlines():
+        line = line.strip()
+        if line.startswith(">"):
+            if parts:
+                break
+            name = line[1:].strip() or name
+            seen = True
+        else:
+            parts.append(line)
+    s = "".join(c for c in "".join(parts).upper() if c.isalpha() or c == "*")
+    return name, s
+
+
+def kind(s):
+    if not s:
+        return "empty"
+    nuc = sum(s.count(c) for c in "ACGTUN")
+    if nuc / len(s) > 0.9:
+        return "rna" if "U" in s and "T" not in s else "dna"
+    return "protein"
+
+
+def frames3(seq):
+    out = []
+    for f in range(3):
+        sub = seq[f:]
+        sub = sub[: len(sub) // 3 * 3]
+        out.append(str(sub.translate()))
+    return out
+
+
+def analyze(text):
+    name, s = parse(text)
+    k = kind(s)
+    out = {"name": name, "kind": k, "length": len(s)}
+    if k in ("dna", "rna"):
+        dna = Seq(s.replace("U", "T"))
+        out["gc"] = round(gc_fraction(dna) * 100, 2)
+        bases = "ACGU" if k == "rna" else "ACGT"
+        out["counts"] = {b: s.count(b) for b in bases}
+        try:
+            out["mw"] = round(molecular_weight(Seq(s), seq_type="RNA" if k == "rna" else "DNA"))
+        except ValueError:
+            out["mw"] = None
+        out["complement"] = str(dna.complement())
+        out["revcomp"] = str(dna.reverse_complement())
+        out["rna"] = str(dna.transcribe())
+        out["frames"] = frames3(dna)
+        w = max(10, len(s) // 48)
+        out["win"] = w
+        out["gcwin"] = [round(gc_fraction(dna[i:i + w]) * 100, 1)
+                        for i in range(0, max(1, len(s) - w + 1), w)]
+    elif k == "protein":
+        p = "".join(c for c in s if c in AA)
+        pa = ProteinAnalysis(p)
+        ss = pa.secondary_structure_fraction()
+        out.update(
+            mw=round(pa.molecular_weight()),
+            pi=round(pa.isoelectric_point(), 2),
+            aromaticity=round(pa.aromaticity(), 3),
+            instability=round(pa.instability_index(), 1),
+            gravy=round(pa.gravy(), 3),
+            counts=pa.count_amino_acids(),
+            helix=round(ss[0] * 100, 1), turn=round(ss[1] * 100, 1), sheet=round(ss[2] * 100, 1),
+            extinction=pa.molar_extinction_coefficient()[0],
+        )
+    return json.dumps(out)
+
+
+def orfs(text, minaa=30):
+    _, s = parse(text)
+    seq = Seq(s.replace("U", "T"))
+    L, res = len(seq), []
+    for strand, nuc in ((1, seq), (-1, seq.reverse_complement())):
+        for f in range(3):
+            sub = nuc[f:]
+            sub = sub[: len(sub) // 3 * 3]
+            trans = str(sub.translate())
+            pos = 0
+            pieces = trans.split("*")
+            for n, piece in enumerate(pieces):
+                i = piece.find("M")
+                stop = n < len(pieces) - 1
+                if i != -1 and len(piece) - i >= minaa:
+                    a = f + (pos + i) * 3
+                    b = f + (pos + len(piece)) * 3 + (3 if stop else 0)
+                    s0, e0 = (a, b) if strand == 1 else (L - b, L - a)
+                    res.append(dict(strand=strand, frame=f + 1, start=s0 + 1, end=e0,
+                                    aa=len(piece) - i, stop=stop, protein=piece[i:]))
+                pos += len(piece) + 1
+    res.sort(key=lambda r: -r["aa"])
+    return json.dumps({"length": L, "orfs": res})
+
+
+def align(a, b, mode="global"):
+    _, s1 = parse(a)
+    _, s2 = parse(b)
+    al = Align.PairwiseAligner()
+    al.mode = mode
+    k = kind(s1)
+    if k == "protein":
+        al.substitution_matrix = substitution_matrices.load("BLOSUM62")
+        al.open_gap_score, al.extend_gap_score = -10, -0.5
+        s1 = "".join(c for c in s1 if c in AA + "BZX")
+        s2 = "".join(c for c in s2 if c in AA + "BZX")
+    else:
+        al.match_score, al.mismatch_score = 2, -1
+        al.open_gap_score, al.extend_gap_score = -3, -1
+    aln = al.align(s1, s2)[0]
+    r1, r2 = aln[0], aln[1]
+    ident = sum(1 for x, y in zip(r1, r2) if x == y and x != "-")
+    gaps = sum(1 for x, y in zip(r1, r2) if x == "-" or y == "-")
+    return json.dumps(dict(kind=k, mode=mode, score=round(aln.score, 2), a=r1, b=r2,
+                           length=len(r1), identity=ident, gaps=gaps,
+                           start1=int(aln.coordinates[0][0]) + 1, start2=int(aln.coordinates[1][0]) + 1))
+
+
+def digest(text):
+    _, s = parse(text)
+    seq = Seq(s.replace("U", "T"))
+    rb = RestrictionBatch(ENZ)
+    hits = rb.search(seq, linear=True)
+    L, out = len(seq), []
+    for e in sorted(hits, key=str):
+        cuts = sorted(hits[e])
+        edges = [1] + cuts + [L + 1]
+        frags = [edges[i + 1] - edges[i] for i in range(len(edges) - 1)]
+        out.append(dict(name=str(e), site=str(e.site), cuts=cuts, fragments=frags))
+    return json.dumps({"length": L, "enzymes": out})
+
+</script>
+<script src="https://cdn.jsdelivr.net/pyodide/v314.0.8/full/pyodide.js"></script>
+<script>
+{
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = n => n == null ? '—' : Number(n).toLocaleString();
+const BC = {A:'var(--A)',C:'var(--C)',G:'var(--G)',T:'var(--T)',U:'var(--T)'};
+let py = null, tab = 'analyze', last = null;
+
+/* helix */
+const svg = $('helix');
+function drawHelix(){
+  const W = svg.clientWidth || 500, H = svg.clientHeight || 300, n = 26, cols = ['--A','--C','--G','--T'];
+  const css = getComputedStyle(document.documentElement);
+  let o = '', s1 = '', s2 = '';
+  for (let i = 0; i <= n; i++) {
+    const x = 20 + i * (W - 40) / n, ph = i * 0.55, a = Math.sin(ph) * H * 0.32, y1 = H / 2 + a, y2 = H / 2 - a;
+    s1 += (i ? 'L' : 'M') + x + ' ' + y1; s2 += (i ? 'L' : 'M') + x + ' ' + y2;
+    const c1 = css.getPropertyValue(cols[i % 4]), c2 = css.getPropertyValue(cols[3 - i % 4]);
+    o += `<line x1="${x}" y1="${y1}" x2="${x}" y2="${H/2}" stroke="${c1}" stroke-width="5" stroke-linecap="round" opacity="${.55 + .45 * Math.abs(Math.cos(ph))}"/><line x1="${x}" y1="${H/2}" x2="${x}" y2="${y2}" stroke="${c2}" stroke-width="5" stroke-linecap="round" opacity="${.55 + .45 * Math.abs(Math.cos(ph))}"/>`;
+  }
+  const letters = 'ACGT';
+  for (let i = 0; i <= n; i += 2) {
+    const x = 20 + i * (W - 40) / n, a = Math.sin(i * .55) * H * .32;
+    o += `<circle cx="${x}" cy="${H/2 + a}" r="6" fill="#fff"/><circle cx="${x}" cy="${H/2 - a}" r="6" fill="#ff7a3d"/>`;
+  }
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = `<path d="${s1}" fill="none" stroke="#ffffff" stroke-width="3" opacity=".9"/><path d="${s2}" fill="none" stroke="#ff7a3d" stroke-width="3" opacity=".9"/>` + o;
+}
+const ro = new ResizeObserver(drawHelix); ro.observe(svg);
+
+/* boot python */
+function status(t, p, ok){ $('stat').textContent = t; $('prog').style.width = p + '%'; $('pill').classList.toggle('ok', !!ok); }
+function blocked(why){
+  status('Python can\'t run in this viewer', 100);
+  $('pill').querySelector('i').style.cssText = 'background:var(--T);animation:none';
+  $('out').innerHTML = `<div class="err"><b>This page is open somewhere that blocks WebAssembly</b>, which Python-in-the-browser needs. Open the published copy on its own web address (for example GitHub Pages) and every tool works.<br><small>${esc(why)}</small></div>`;
+}
+async function boot(){
+  try { await WebAssembly.instantiate(new Uint8Array([0,97,115,109,1,0,0,0])); }
+  catch (e) { return blocked('WebAssembly test failed: ' + (e.message || e)); }
+  if (typeof loadPyodide !== 'function') return blocked('The Pyodide script did not load.');
+  const timer = setTimeout(() => { if (!py || $('run').disabled) blocked('Python did not finish starting within 60 seconds.'); }, 60000);
+  try {
+    status('Loading the Python runtime (step 1 of 3)…', 15);
+    py = await loadPyodide({indexURL:'https://cdn.jsdelivr.net/pyodide/v314.0.8/full/'});
+    status('Installing Biopython and NumPy (step 2 of 3)…', 55);
+    let got = 0;
+    await py.loadPackage('biopython', {messageCallback: m => { if (/Loaded/.test(m)) { got++; status('Installing Biopython and NumPy (step 2 of 3)…', Math.min(85, 55 + got * 12)); } }});
+    status('Importing modules (step 3 of 3)…', 90);
+    py.runPython($('py').textContent);
+    const v = py.runPython('import Bio, sys; Bio.__version__ + " · Python " + sys.version.split()[0]');
+    status('Ready: Biopython ' + v, 100, true);
+    clearTimeout(timer);
+    $('run').disabled = false;
+    run();
+  } catch (e) {
+    status('Python failed to load. Check your connection and reload.', 100);
+    $('out').innerHTML = `<p class="err">Couldn't start Python: ${esc(e.message || e)}</p>`;
+  }
+}
+function call(fn, ...args){ const f = py.globals.get(fn); try { return JSON.parse(f(...args)); } finally { f.destroy(); } }
+
+/* tabs + hash */
+const TABS = ['analyze','orfs','align','digest'];
+function setTab(t, go){
+  tab = t;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t));
+  document.querySelectorAll('#nav a').forEach(a => a.classList.toggle('on', a.getAttribute('href') === '#' + t));
+  $('o-align').classList.toggle('on', t === 'align'); $('o-orfs').classList.toggle('on', t === 'orfs');
+  if (go !== false && py) run();
+}
+function fromHash(){ const h = location.hash.slice(1); if (TABS.includes(h)) { setTab(h); $('bench').scrollIntoView(); } }
+
+/* render helpers */
+const tile = (k, v, e) => `<div class="tile"><small>${k}</small><b>${v}</b>${e ? `<em>${e}</em>` : ''}</div>`;
+const colorSeq = s => s.length > 4000 ? esc(s) : s.replace(/[ACGTU]/g, c => `<span class="b${c}">${c}</span>`);
+const seqBox = (title, s, colored) => `<div class="sh"><h3>${title}</h3><button class="cp" data-copy="${esc(s)}">Copy</button></div><div class="seqbox">${colored ? colorSeq(esc(s)) : esc(s)}</div>`;
+function hbars(obj, max){ return Object.entries(obj).map(([k, v]) => `<div class="hb"><b>${esc(k)}</b><div><span style="width:${max ? v / max * 100 : 0}%"></span></div><span>${typeof v === 'number' && v % 1 ? v.toFixed(1) + '%' : fmt(v)}</span></div>`).join(''); }
+
+function rAnalyze(r){
+  if (r.kind === 'empty') return '<p class="wait">Paste a sequence to analyze.</p>';
+  if (r.kind === 'protein') {
+    const mx = Math.max(...Object.values(r.counts));
+    const stab = r.instability < 40 ? 'predicted stable' : 'predicted unstable';
+    return `<div class="tiles">${tile('Length', fmt(r.length), 'amino acids')}${tile('Mol. weight', fmt(r.mw), 'daltons')}${tile('Isoelectric point', r.pi, 'pI')}${tile('Instability', r.instability, stab)}${tile('GRAVY', r.gravy, r.gravy < 0 ? 'hydrophilic' : 'hydrophobic')}${tile('Ext. coefficient', fmt(r.extinction), 'M⁻¹cm⁻¹ at 280 nm')}</div>
+    <h3>Predicted secondary structure</h3><div class="stack"><span style="width:${r.helix}%;background:var(--C)">Helix ${r.helix}%</span><span style="width:${r.turn}%;background:var(--G)">Turn ${r.turn}%</span><span style="width:${r.sheet}%;background:var(--A)">Sheet ${r.sheet}%</span></div>
+    <p class="note">Fractions are rough estimates from amino-acid propensities and can overlap; use them as a hint, not a structure.</p>
+    <h3>Amino acid composition</h3><div class="hb2">${hbars(r.counts, mx)}</div>`;
+  }
+  const tot = Object.values(r.counts).reduce((a, b) => a + b, 0) || 1;
+  const comp = Object.entries(r.counts).map(([b, n]) => n ? `<span style="width:${n / tot * 100}%;background:${BC[b]}">${b} ${(n / tot * 100).toFixed(1)}%</span>` : '').join('');
+  const mxg = 100;
+  const cols = r.gcwin.map((g, i) => `<span title="bases ${i * r.win + 1}–${(i + 1) * r.win}: ${g}% GC" style="height:${g / mxg * 100}%;background:${g > 60 ? 'var(--or)' : g < 40 ? 'var(--C)' : 'var(--tl)'}"></span>`).join('');
+  return `<div class="tiles">${tile('Length', fmt(r.length), r.kind === 'rna' ? 'nucleotides (RNA)' : 'base pairs (DNA)')}${tile('GC content', r.gc + '%', r.gc > 60 ? 'GC rich' : r.gc < 40 ? 'AT rich' : 'balanced')}${tile('Mol. weight', fmt(r.mw), r.mw ? 'daltons, single strand' : 'has ambiguous bases')}</div>
+  <h3>Base composition</h3><div class="stack">${comp}</div>
+  <h3>GC content along the sequence</h3><div class="cols"><div class="mid" style="bottom:50%"></div>${cols}</div><div class="scale"><span>1</span><span>dashed line = 50% · windows of ${r.win} bp</span><span>${fmt(r.length)}</span></div>
+  ${seqBox('Your sequence', $('seq').value.split('\n').filter(l => !l.startsWith('>')).join('').toUpperCase().replace(/[^A-Z]/g, ''), true)}
+  ${seqBox('Reverse complement', r.revcomp, true)}
+  ${seqBox('Transcribed mRNA', r.rna, true)}
+  ${r.frames.map((f, i) => seqBox('Translation, frame +' + (i + 1), f)).join('')}`;
+}
+
+function rOrfs(r){
+  if (!r.length) return '<p class="wait">Paste a DNA sequence to look for genes.</p>';
+  if (!r.orfs.length) return `<p class="wait">No open reading frames of ${esc($('minaa').value)}+ amino acids. Try a smaller minimum.</p>`;
+  const L = r.length;
+  const bars = r.orfs.map((o, i) => `<span data-i="${i}" title="ORF ${i + 1}: ${o.aa} aa, ${o.strand > 0 ? '+' : '−'} strand" style="left:${(o.start - 1) / L * 100}%;width:${Math.max(.6, (o.end - o.start + 1) / L * 100)}%;top:${o.strand > 0 ? 28 - (o.frame - 1) * 14 : 54 + (o.frame - 1) * 14}px;background:${o.strand > 0 ? 'var(--or)' : 'var(--C)'};opacity:${i ? .7 : 1}"></span>`).join('');
+  const rows = r.orfs.slice(0, 60).map((o, i) => `<tr data-i="${i}"><td>${i + 1}</td><td>${o.strand > 0 ? '+' : '−'}${o.frame}</td><td>${fmt(o.start)}–${fmt(o.end)}</td><td>${o.aa} aa</td><td>${o.stop ? 'yes' : 'runs off end'}</td></tr>`).join('');
+  return `<div class="tiles">${tile('ORFs found', r.orfs.length, 'start codon ATG to stop')}${tile('Longest', r.orfs[0].aa + ' aa', (r.orfs[0].strand > 0 ? 'forward' : 'reverse') + ' strand')}</div>
+  <h3>Where they sit</h3><div class="map"><div class="axis"></div>${bars}</div><div class="scale"><span>1 · orange = forward strand, blue = reverse</span><span>${fmt(L)} bp</span></div>
+  <h3>Reading frames (click one)</h3><div class="scroll"><table><thead><tr><th>#</th><th>Frame</th><th>Position</th><th>Length</th><th>Stop codon</th></tr></thead><tbody id="orft">${rows}</tbody></table></div>
+  <div id="orfd"></div>`;
+}
+function showOrf(i){
+  const o = last.orfs[i]; if (!o) return;
+  document.querySelectorAll('#orft tr').forEach(t => t.classList.toggle('on', +t.dataset.i === i));
+  $('orfd').innerHTML = seqBox(`ORF ${i + 1} protein (${o.aa} aa)`, o.protein) + `<div class="row"><button class="sm" id="toprot">Analyze this protein</button></div>`;
+  $('toprot').onclick = () => { $('seq').value = `>ORF_${i + 1}\n` + o.protein; save(); setTab('analyze'); };
+}
+
+function rAlign(r){
+  const out = [];
+  for (let i = 0; i < r.a.length; i += 60) {
+    const a = r.a.slice(i, i + 60), b = r.b.slice(i, i + 60);
+    let ma = '', mb = '', mm = '';
+    for (let j = 0; j < a.length; j++) {
+      const x = a[j], y = b[j], c = x === '-' || y === '-' ? 'gp' : x === y ? 'm' : 'x';
+      ma += `<span class="${c}">${esc(x)}</span>`; mb += `<span class="${c}">${esc(y)}</span>`;
+      mm += c === 'm' ? '|' : c === 'x' ? '.' : ' ';
+    }
+    out.push(`A ${String(i + 1).padStart(5)} ${ma}\n        ${mm}\nB ${String(i + 1).padStart(5)} ${mb}`);
+  }
+  const pid = (r.identity / r.length * 100).toFixed(1);
+  return `<div class="tiles">${tile('Identity', pid + '%', `${r.identity} of ${r.length} columns`)}${tile('Score', r.score, r.kind === 'protein' ? 'BLOSUM62' : 'match +2, mismatch −1')}${tile('Gaps', r.gaps, 'gap columns')}${tile('Mode', r.mode, r.mode === 'local' ? `A from ${r.start1}, B from ${r.start2}` : 'end to end')}</div>
+  <h3>Alignment</h3><div class="aln">${out.join('\n\n')}</div><p class="note">| identical · . mismatch · gaps shown as −. Green matches, red mismatches.</p>`;
+}
+
+let sel = null;
+function rDigest(r){
+  if (!r.length) return '<p class="wait">Paste a DNA sequence to digest.</p>';
+  const cutters = r.enzymes.filter(e => e.cuts.length);
+  if (!sel) sel = new Set(cutters.slice(0, 4).map(e => e.name));
+  const chips = r.enzymes.map(e => `<label class="${e.cuts.length ? 'cut' : 'no'}"><input type="checkbox" value="${esc(e.name)}" ${sel.has(e.name) ? 'checked' : ''} ${e.cuts.length ? '' : 'disabled'}>${esc(e.name)} <small>${e.cuts.length ? e.cuts.length + '×' : 'no site'}</small></label>`).join('');
+  const L = r.length, chosen = r.enzymes.filter(e => sel.has(e.name));
+  const ticks = chosen.flatMap(e => e.cuts.map(c => `<div class="tick" style="left:${c / L * 100}%"><b>${esc(e.name)}</b></div>`)).join('');
+  const lad = [1500, 1000, 700, 500, 300, 200, 100, 50];
+  const hi = Math.log10(Math.max(L, 1500) * 1.15), lo = Math.log10(30);
+  const y = s => 30 + (hi - Math.log10(Math.max(s, 30))) / (hi - lo) * 235;
+  const lanes = `<div class="lane lad"><small>Ladder</small><div class="well"></div>${lad.map(s => `<span style="top:${y(s)}px"></span><i style="top:${y(s)}px;position:absolute;left:100%;right:auto;transform:translate(4px,-40%)">${s}</i>`).join('')}</div><div style="flex:0 0 18px"></div>` +
+    `<div class="lane"><small>Uncut</small><div class="well"></div><span style="top:${y(L)}px"></span></div>` +
+    chosen.map(e => `<div class="lane"><small>${esc(e.name)}</small><div class="well"></div>${e.fragments.map(f => `<span title="${f} bp" style="top:${y(f)}px"></span>`).join('')}</div>`).join('');
+  const rows = chosen.map(e => `<tr><td><b>${esc(e.name)}</b></td><td class="mono">${esc(e.site)}</td><td>${e.cuts.map(fmt).join(', ')}</td><td>${e.fragments.map(fmt).join(', ')} bp</td></tr>`).join('');
+  return `<h3 style="margin-top:0">Enzymes (tick to add a lane)</h3><div class="chips" id="chips">${chips}</div>
+  <h3>Cut sites on your ${fmt(L)} bp sequence</h3><div class="map" style="height:70px"><div class="axis" style="top:48px"></div>${ticks}</div><div class="scale"><span>1</span><span>${fmt(L)} bp</span></div>
+  <h3>Virtual agarose gel</h3><div class="gel">${lanes}</div><p class="note">Band positions are simulated on a log scale; bands under about 30 bp run off the gel. Linear DNA assumed.</p>
+  ${rows ? `<div class="scroll"><table><thead><tr><th>Enzyme</th><th>Site</th><th>Cuts after base</th><th>Fragments</th></tr></thead><tbody>${rows}</tbody></table></div>` : ''}`;
+}
+
+function run(){
+  if (!py) return;
+  const s = $('seq').value;
+  try {
+    if (tab === 'analyze') last = call('analyze', s), $('out').innerHTML = rAnalyze(last);
+    else if (tab === 'orfs') last = call('orfs', s, Math.max(5, +$('minaa').value || 30)), $('out').innerHTML = rOrfs(last), last.orfs.length && showOrf(0);
+    else if (tab === 'align') last = call('align', s, $('seqb').value, $('mode').value), $('out').innerHTML = rAlign(last);
+    else last = call('digest', s), $('out').innerHTML = rDigest(last);
+  } catch (e) {
+    const msg = String(e.message || e).trim().split('\n').pop();
+    $('out').innerHTML = `<p class="err">That didn't work: ${esc(msg)}</p>`;
+  }
+}
+
+/* events */
+$('tabs').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { try { history.replaceState(null, '', '#' + b.dataset.t); } catch (_) {} setTab(b.dataset.t); } });
+$('out').addEventListener('click', e => {
+  const c = e.target.closest('[data-copy]');
+  if (c) { navigator.clipboard.writeText(c.dataset.copy).then(() => { c.textContent = 'Copied'; setTimeout(() => c.textContent = 'Copy', 1200); }).catch(() => { c.textContent = 'Copy blocked'; }); return; }
+  const r = e.target.closest('#orft tr, .map span[data-i]'); if (r) showOrf(+r.dataset.i);
+});
+$('out').addEventListener('change', e => { if (e.target.closest('#chips')) { e.target.checked ? sel.add(e.target.value) : sel.delete(e.target.value); $('out').innerHTML = rDigest(last); } });
+$('run').onclick = run;
+['mode', 'minaa'].forEach(id => $(id).addEventListener('change', run));
+document.addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') run(); });
+const SAMPLE = $('seq').value, SAMPLEB = $('seqb').value;
+function save(){ try { localStorage.setItem('hb-seq', $('seq').value); localStorage.setItem('hb-seqb', $('seqb').value); } catch (e) {} }
+['seq', 'seqb'].forEach(id => $(id).addEventListener('input', save));
+$('sample').onclick = () => { $('seq').value = SAMPLE; $('seqb').value = SAMPLEB; sel = null; save(); run(); };
+$('clear').onclick = () => { $('seq').value = ''; save(); $('seq').focus(); };
+$('file').onchange = async e => { const f = e.target.files[0]; if (!f) return; $('seq').value = (await f.text()).slice(0, 2e6); sel = null; save(); run(); };
+$('cpcode').onclick = () => navigator.clipboard.writeText($('code').textContent).then(() => $('cpcode').textContent = 'Copied').catch(() => {});
+try { const a = localStorage.getItem('hb-seq'), b = localStorage.getItem('hb-seqb'); if (a) $('seq').value = a; if (b) $('seqb').value = b; } catch (e) {}
+$('seq').addEventListener('input', () => { sel = null; });
+window.addEventListener('hashchange', fromHash);
+const h0 = location.hash.slice(1); if (TABS.includes(h0)) setTab(h0, false);
+boot();
+}
+</script>
+</body>
+</html>
